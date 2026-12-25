@@ -1,0 +1,137 @@
+import os
+import feedparser
+import requests
+from openai import OpenAI
+from datetime import datetime
+
+# ========== 配置（从环境变量读取，不写死） ==========
+DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY")
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC")
+
+if not DEEPSEEK_API_KEY or not NTFY_TOPIC:
+    raise SystemExit("缺少 DEEPSEEK_API_KEY 或 NTFY_TOPIC 环境变量")
+
+RSS_SOURCES = {
+    "美国": [
+        "http://feeds.bbci.co.uk/news/world/us_and_canada/rss.xml",
+        "https://rss.nytimes.com/services/xml/rss/nyt/Americas.xml",
+    ],
+    "中国": [
+        "http://www.xinhuanet.com/english/rss/worldnews.xml",
+        "https://www.chinadaily.com.cn/rss/world_rss.xml",
+    ],
+    "俄罗斯": [
+        "https://tass.com/rss/v2.xml",
+        "https://www.rt.com/rss/",
+    ],
+    "英国": [
+        "http://feeds.bbci.co.uk/news/uk/rss.xml",
+        "https://www.theguardian.com/uk/rss",
+    ],
+    "法国": [
+        "https://www.france24.com/en/rss",
+        "https://www.lemonde.fr/rss/une.xml",
+    ],
+    "德国": [
+        "https://www.dw.com/en/top-stories/s-9097/rss",
+        "https://www.spiegel.de/international/index.rss",
+    ],
+    "日本": [
+        "https://www.japantimes.co.jp/feed/",
+        "https://www3.nhk.or.jp/rss/news/cat6.xml",
+    ],
+    "印度": [
+        "https://timesofindia.indiatimes.com/rssfeeds/296589292.cms",
+        "https://www.thehindu.com/news/international/feeder/default.rss",
+    ],
+    "台湾": [
+        "https://feeds.feedburner.com/rsscna/politics",
+        "https://feeds.feedburner.com/rsscna/focus",
+        "https://news.ltn.com.tw/rss/politics.xml",
+        "https://udn.com/rssfeed/news/2/6638?ch=news",
+    ],
+}
+
+def fetch_headlines():
+    all_news = {}
+    for country, urls in RSS_SOURCES.items():
+        titles = []
+        for url in urls:
+            try:
+                feed = feedparser.parse(url)
+                for entry in feed.entries[:5]:
+                    title = entry.get("title", "").strip()
+                    if title:
+                        titles.append(title)
+            except Exception as e:
+                print(f"抓取失败 {url}: {e}")
+        seen = set()
+        unique = []
+        for t in titles:
+            if t not in seen:
+                seen.add(t)
+                unique.append(t)
+        all_news[country] = unique[:8]
+    return all_news
+
+def summarize_with_deepseek(news_dict):
+    raw_text = ""
+    for country, titles in news_dict.items():
+        raw_text += f"\n【{country}】\n" + "\n".join(f"- {t}" for t in titles)
+
+    client = OpenAI(
+        api_key=DEEPSEEK_API_KEY,
+        base_url="https://api.deepseek.com",
+    )
+
+    prompt = f"""以下是今天全球主要国家的新闻标题原始列表。请用中文整理成一份简洁的“全球大国头条简报”。
+
+要求：
+1. 按国家分组，每个国家选 2-3 条最重要的头条。
+2. 每条用一句话概括，保留关键信息（人物、动作、影响）。
+3. 如果某国标题明显是同一事件的不同报道，合并为一条。
+4. 开头加一句“今日全球要闻速览”，结尾加一句“以上由 DeepSeek 自动整理”。
+
+原始标题：
+{raw_text}
+"""
+    response = client.chat.completions.create(
+        model="deepseek-flash",
+        messages=[
+            {"role": "system", "content": "你是一名严谨的国际新闻编辑，擅长从标题中提炼核心事实。"},
+            {"role": "user", "content": prompt},
+        ],
+        stream=False,
+        reasoning_effort="high",
+        extra_body={"thinking": {"type": "enabled"}},
+    )
+    return response.choices[0].message.content
+
+def push_to_phone(message):
+    try:
+        requests.post(
+            f"https://ntfy.sh/{NTFY_TOPIC}",
+            data=message.encode("utf-8"),
+            headers={
+                "Title": "Global News Briefing",
+                "Priority": "default",
+                "Tags": "newspaper",
+            },
+            timeout=10,
+        )
+        print("推送成功")
+    except Exception as e:
+        print(f"推送失败: {e}")
+
+def daily_job():
+    print(f"[{datetime.now()}] 开始抓取全球新闻...")
+    news = fetch_headlines()
+    if not any(news.values()):
+        print("未抓到任何新闻，跳过")
+        return
+    briefing = summarize_with_deepseek(news)
+    push_to_phone(briefing)
+    print("今日简报已推送")
+
+if __name__ == "__main__":
+    daily_job()
