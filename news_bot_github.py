@@ -134,7 +134,9 @@ def summarize_with_deepseek(news_dict):
         ],
         stream=False,
     )
-    return response.choices[0].message.content
+    content = response.choices[0].message.content
+    print(f"DeepSeek 返回长度: {len(content) if content else 0}")
+    return content
 
 
 def push_to_phone(message):
@@ -154,3 +156,18 @@ def push_to_phone(message):
     print(f"ntfy 响应状态: {resp.status_code}")
     resp.raise_for_status()
     print("推送成功")
+
+
+def daily_job():
+    print(f"[{datetime.now()}] 开始抓取全球新闻...")
+    news = fetch_headlines()
+    if not any(news.values()):
+        print("未抓到任何新闻，跳过")
+        return
+    briefing = summarize_with_deepseek(news)
+    push_to_phone(briefing)
+    print("今日简报已推送")
+
+
+if __name__ == "__main__":
+    daily_job()
