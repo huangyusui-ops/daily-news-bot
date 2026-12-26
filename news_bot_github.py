@@ -144,6 +144,10 @@ def push_to_phone(message):
     print(f"准备推送到 topic: {NTFY_TOPIC}")
     print(f"briefing 长度: {len(message) if message else 0}")
 
+    # 建議在這裡也加一行看實際位元組數
+    if message:
+        print(f"briefing 原始字节数: {len(message.encode('utf-8'))}")
+
     if not message:
         print("简报内容为空，跳过推送")
         return
@@ -154,7 +158,6 @@ def push_to_phone(message):
 
     chunks = []
     while encoded:
-        # 避免把中文字切斷，盡量在換行處截斷
         if len(encoded) <= max_bytes:
             chunks.append(encoded)
             break
@@ -162,7 +165,7 @@ def push_to_phone(message):
         if cut == -1 or cut < max_bytes // 2:
             cut = max_bytes
         else:
-            cut += 1  # 包含換行符
+            cut += 1
         chunks.append(encoded[:cut])
         encoded = encoded[cut:]
 
@@ -171,7 +174,7 @@ def push_to_phone(message):
         title = "Global News Briefing" if total == 1 else f"Global News Briefing ({i}/{total})"
         resp = requests.post(
             f"https://ntfy.sh/{NTFY_TOPIC}",
-            data=chunk,  # 關鍵：用 data= 傳純文字 bytes，不要用 json=
+            data=chunk,
             headers={
                 "Title": title,
                 "Priority": "3",
@@ -180,10 +183,10 @@ def push_to_phone(message):
             },
             timeout=15,
         )
-        print(f"ntfy 响应状态 ({i}/{total}): {resp.status_code}")
+        # 👇 就是這一行
+        print(f"ntfy 响应状态 ({i}/{total}): {resp.status_code}, 响应内容: {resp.text[:200]}")
         resp.raise_for_status()
     print("推送成功")
-
 
 def daily_job():
     print(f"[{datetime.now()}] 开始抓取全球新闻...")
