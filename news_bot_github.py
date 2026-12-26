@@ -149,6 +149,7 @@ def push_to_phone(message):
         },
         timeout=10,
     )
+    print(f"briefing 长度: {len(message) if message else 0}")
     resp.raise_for_status()
     print("推送成功")
 
