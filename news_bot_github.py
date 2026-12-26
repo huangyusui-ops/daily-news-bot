@@ -144,14 +144,13 @@ def push_to_phone(message):
     print(f"briefing 长度: {len(message) if message else 0}")
     resp = requests.post(
         f"https://ntfy.sh/{NTFY_TOPIC}",
-        data=message,
-        headers={
-            "Title": "Global News Briefing",
-            "Priority": "default",
-            "Tags": "newspaper",
-            "Content-Type": "text/plain; charset=utf-8",
+        json={
+            "title": "Global News Briefing",
+            "message": message,
+            "priority": 3,
+            "tags": ["newspaper"],
         },
-        timeout=10,
+        timeout=15,
     )
     print(f"ntfy 响应状态: {resp.status_code}")
     resp.raise_for_status()
