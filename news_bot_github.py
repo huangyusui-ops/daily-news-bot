@@ -38,17 +38,41 @@ RSS_SOURCES = {
     ],
     "日本": [
         "https://www.japantimes.co.jp/feed/",
-        "https://www3.nhk.or.jp/rss/news/cat6.xml",
+        "https://www3.nhk.or.jp/nhkworld/en/news/rss/",
+        "https://english.kyodonews.net/rss/all.xml",
+        "https://mainichi.jp/english/rss/",
+    ],
+    "韩国": [
+        "https://www.koreatimes.co.kr/www/rss/rss.xml",
+        "https://en.yna.co.kr/RSS/news.xml",
+        "https://www.koreaherald.com/rss/020000000000.xml",
     ],
     "印度": [
-        "https://timesofindia.indiatimes.com/rssfeeds/296589292.cms",
+        "https://timesofindia.indiatimes.com/rssfeedstopstories.cms",
         "https://www.thehindu.com/news/international/feeder/default.rss",
+        "https://indianexpress.com/section/india/feed/",
+        "https://feeds.feedburner.com/ndtvnews-top-stories",
     ],
     "台湾": [
-        "https://feeds.feedburner.com/rsscna/politics",
-        "https://feeds.feedburner.com/rsscna/focus",
+        "https://www.cna.com.tw/rss/politics.xml",
         "https://news.ltn.com.tw/rss/politics.xml",
         "https://udn.com/rssfeed/news/2/6638?ch=news",
+        "https://www.chinatimes.com/rss/politic.xml",
+    ],
+    "马来西亚": [
+        "https://www.thestar.com.my/rss/News/Nation",
+        "https://www.malaymail.com/feed/rss/malaysia",
+        "https://www.freemalaysiatoday.com/feed/",
+    ],
+    "印尼": [
+        "https://www.thejakartapost.com/rss",
+        "https://en.antaranews.com/rss/news.xml",
+        "https://www.tempo.co/rss",
+    ],
+    "越南": [
+        "https://e.vnexpress.net/rss/news.rss",
+        "https://vietnamnews.vn/rss/home.rss",
+        "https://en.nhandan.vn/rss/home.rss",
     ],
 }
 
@@ -94,7 +118,7 @@ def summarize_with_deepseek(news_dict):
     prompt = f"""以下是今天全球主要国家的新闻标题原始列表。请用中文整理成一份简洁的“全球大国头条简报”。
 
 要求：
-1. 按国家分组，每个国家选 2-3 条最重要的头条。
+1. 按国家分组，每个国家选 2-3 条最重要的头条；日本选 4-5 条，每条用两句话概括，补充背景或影响。
 2. 每条用一句话概括，保留关键信息（人物、动作、影响）。
 3. 如果某国标题明显是同一事件的不同报道，合并为一条。
 4. 开头加一句“今日全球要闻速览”，结尾加一句“以上由 DeepSeek 自动整理”。
