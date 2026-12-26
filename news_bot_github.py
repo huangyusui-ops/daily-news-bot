@@ -106,56 +106,90 @@ def fetch_headlines():
 
 
 def summarize_with_deepseek(news_dict):
-    raw_text = ""
-    for country, titles in news_dict.items():
-        raw_text += f"\n【{country}】\n" + "\n".join(f"- {t}" for t in titles)
-
     client = OpenAI(
         api_key=DEEPSEEK_API_KEY,
         base_url="https://api.deepseek.com",
     )
 
-    prompt = f"""以下是今天全球主要国家的新闻标题原始列表。请用中文整理成一份简洁的“全球大国头条简报”。
+    countries = list(news_dict.keys())
+    group_size = 3
+    summaries = []
+
+    for i in range(0, len(countries), group_size):
+        group = countries[i:i + group_size]
+        raw_text = ""
+        for c in group:
+            titles = news_dict[c]
+            if not titles:
+                continue
+            raw_text += f"\n【{c}】\n" + "\n".join(f"- {t}" for t in titles[:6])
+
+        if not raw_text.strip():
+            continue
+
+        prompt = f"""以下是今天部分国家的新闻标题原始列表。请用中文整理成简洁的简报。
 
 要求：
-1. 按国家分组，每个国家选 2-3 条最重要的头条；日本选 4-5 条，每条用两句话概括，补充背景或影响。
-2. 每条用一句话概括，保留关键信息（人物、动作、影响）。
-3. 如果某国标题明显是同一事件的不同报道，合并为一条。
-4. 开头加一句“今日全球要闻速览”，结尾加一句“以上由 DeepSeek 自动整理”。
-5. 全文总字数请控制在 1500 字以内，便于手机阅读。
+1. 按国家分组，每个国家选 2 条最重要的头条（日本可选 3 条），每条用一句话概括。
+2. 保留关键信息（人物、动作、影响）。
+3. 同一事件的不同报道合并为一条。
+4. 不要加开头和结尾的客套话，直接输出分国简报。
 
 原始标题：
 {raw_text}
 """
-    response = client.chat.completions.create(
-        model="deepseek-chat",
-        messages=[
-            {"role": "system", "content": "你是一名严谨的国际新闻编辑，擅长从标题中提炼核心事实。"},
-            {"role": "user", "content": prompt},
-        ],
-        stream=False,
-    )
-    content = response.choices[0].message.content
-    print(f"DeepSeek 返回长度: {len(content) if content else 0}")
-    return content
+        try:
+            response = client.chat.completions.create(
+                model="deepseek-chat",
+                messages=[
+                    {"role": "system", "content": "你是一名严谨的国际新闻编辑，擅长从标题中提炼核心事实。"},
+                    {"role": "user", "content": prompt},
+                ],
+                stream=False,
+                max_tokens=1200,
+                temperature=0.3,
+            )
+            content = response.choices[0].message.content
+            finish_reason = response.choices[0].finish_reason
+            print(f"DeepSeek 分组 {group} 返回长度: {len(content) if content else 0}, finish_reason: {finish_reason}")
+            if content and content.strip():
+                summaries.append(content.strip())
+            else:
+                print(f"DeepSeek 空回传，使用原始标题代替: {group}")
+                fallback = "\n".join(
+                    f"【{c}】\n" + "\n".join(f"- {t}" for t in news_dict[c][:3])
+                    for c in group if news_dict[c]
+                )
+                summaries.append(fallback)
+        except Exception as e:
+            print(f"DeepSeek 呼叫失败 ({group}): {e}")
+            fallback = "\n".join(
+                f"【{c}】\n" + "\n".join(f"- {t}" for t in news_dict[c][:3])
+                for c in group if news_dict[c]
+            )
+            summaries.append(fallback)
+
+    if not summaries:
+        print("所有分组均无内容，返回空")
+        return ""
+
+    final_text = "今日全球要闻速览\n\n" + "\n\n".join(summaries) + "\n\n以上由 DeepSeek 自动整理"
+    print(f"最终简报长度: {len(final_text)} 字符, {len(final_text.encode('utf-8'))} 字节")
+    return final_text
 
 
 def push_to_phone(message):
     print(f"准备推送到 topic: {NTFY_TOPIC}")
     print(f"briefing 长度: {len(message) if message else 0}")
 
-    # 建議在這裡也加一行看實際位元組數
-    if message:
-        print(f"briefing 原始字节数: {len(message.encode('utf-8'))}")
-
     if not message:
         print("简报内容为空，跳过推送")
         return
 
-    # ntfy 單則訊息上限約 4096 bytes (UTF-8)，超過需分片
     encoded = message.encode("utf-8")
-    max_bytes = 3800  # 預留 header 空間，保守取 3800
+    print(f"briefing 原始字节数: {len(encoded)}")
 
+    max_bytes = 3800  # ntfy 上限约 4096 bytes，保守取 3800
     chunks = []
     while encoded:
         if len(encoded) <= max_bytes:
@@ -183,10 +217,10 @@ def push_to_phone(message):
             },
             timeout=15,
         )
-        # 👇 就是這一行
         print(f"ntfy 响应状态 ({i}/{total}): {resp.status_code}, 响应内容: {resp.text[:200]}")
         resp.raise_for_status()
     print("推送成功")
+
 
 def daily_job():
     print(f"[{datetime.now()}] 开始抓取全球新闻...")
