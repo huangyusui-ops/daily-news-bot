@@ -138,6 +138,8 @@ def summarize_with_deepseek(news_dict):
 
 
 def push_to_phone(message):
+    print(f"准备推送到 topic: {NTFY_TOPIC}")
+    print(f"briefing 长度: {len(message) if message else 0}")
     resp = requests.post(
         f"https://ntfy.sh/{NTFY_TOPIC}",
         data=message,
@@ -149,21 +151,6 @@ def push_to_phone(message):
         },
         timeout=10,
     )
-    print(f"briefing 长度: {len(message) if message else 0}")
+    print(f"ntfy 响应状态: {resp.status_code}")
     resp.raise_for_status()
     print("推送成功")
-
-
-def daily_job():
-    print(f"[{datetime.now()}] 开始抓取全球新闻...")
-    news = fetch_headlines()
-    if not any(news.values()):
-        print("未抓到任何新闻，跳过")
-        return
-    briefing = summarize_with_deepseek(news)
-    push_to_phone(briefing)
-    print("今日简报已推送")
-
-
-if __name__ == "__main__":
-    daily_job()
