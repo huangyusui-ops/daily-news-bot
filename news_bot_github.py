@@ -52,13 +52,18 @@ RSS_SOURCES = {
     ],
 }
 
+HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; NewsBot/1.0)"}
+
+
 def fetch_headlines():
     all_news = {}
     for country, urls in RSS_SOURCES.items():
         titles = []
         for url in urls:
             try:
-                feed = feedparser.parse(url)
+                resp = requests.get(url, headers=HEADERS, timeout=15)
+                resp.raise_for_status()
+                feed = feedparser.parse(resp.content)
                 for entry in feed.entries[:5]:
                     title = entry.get("title", "").strip()
                     if title:
@@ -72,7 +77,9 @@ def fetch_headlines():
                 seen.add(t)
                 unique.append(t)
         all_news[country] = unique[:8]
+        print(f"{country}: 抓到 {len(all_news[country])} 条")
     return all_news
+
 
 def summarize_with_deepseek(news_dict):
     raw_text = ""
@@ -96,32 +103,31 @@ def summarize_with_deepseek(news_dict):
 {raw_text}
 """
     response = client.chat.completions.create(
-        model="deepseek-flash",
+        model="deepseek-chat",
         messages=[
             {"role": "system", "content": "你是一名严谨的国际新闻编辑，擅长从标题中提炼核心事实。"},
             {"role": "user", "content": prompt},
         ],
         stream=False,
-        reasoning_effort="high",
-        extra_body={"thinking": {"type": "enabled"}},
     )
     return response.choices[0].message.content
 
+
 def push_to_phone(message):
-    try:
-        requests.post(
-            f"https://ntfy.sh/{NTFY_TOPIC}",
-            data=message.encode("utf-8"),
-            headers={
-                "Title": "Global News Briefing",
-                "Priority": "default",
-                "Tags": "newspaper",
-            },
-            timeout=10,
-        )
-        print("推送成功")
-    except Exception as e:
-        print(f"推送失败: {e}")
+    resp = requests.post(
+        f"https://ntfy.sh/{NTFY_TOPIC}",
+        data=message,
+        headers={
+            "Title": "Global News Briefing",
+            "Priority": "default",
+            "Tags": "newspaper",
+            "Content-Type": "text/plain; charset=utf-8",
+        },
+        timeout=10,
+    )
+    resp.raise_for_status()
+    print("推送成功")
+
 
 def daily_job():
     print(f"[{datetime.now()}] 开始抓取全球新闻...")
@@ -132,6 +138,7 @@ def daily_job():
     briefing = summarize_with_deepseek(news)
     push_to_phone(briefing)
     print("今日简报已推送")
+
 
 if __name__ == "__main__":
     daily_job()
