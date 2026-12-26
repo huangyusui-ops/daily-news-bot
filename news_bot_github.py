@@ -122,6 +122,7 @@ def summarize_with_deepseek(news_dict):
 2. 每条用一句话概括，保留关键信息（人物、动作、影响）。
 3. 如果某国标题明显是同一事件的不同报道，合并为一条。
 4. 开头加一句“今日全球要闻速览”，结尾加一句“以上由 DeepSeek 自动整理”。
+5. 全文总字数请控制在 1500 字以内，便于手机阅读。
 
 原始标题：
 {raw_text}
@@ -142,18 +143,45 @@ def summarize_with_deepseek(news_dict):
 def push_to_phone(message):
     print(f"准备推送到 topic: {NTFY_TOPIC}")
     print(f"briefing 长度: {len(message) if message else 0}")
-    resp = requests.post(
-        f"https://ntfy.sh/{NTFY_TOPIC}",
-        json={
-            "title": "Global News Briefing",
-            "message": message,
-            "priority": 3,
-            "tags": ["newspaper"],
-        },
-        timeout=15,
-    )
-    print(f"ntfy 响应状态: {resp.status_code}")
-    resp.raise_for_status()
+
+    if not message:
+        print("简报内容为空，跳过推送")
+        return
+
+    # ntfy 單則訊息上限約 4096 bytes (UTF-8)，超過需分片
+    encoded = message.encode("utf-8")
+    max_bytes = 3800  # 預留 header 空間，保守取 3800
+
+    chunks = []
+    while encoded:
+        # 避免把中文字切斷，盡量在換行處截斷
+        if len(encoded) <= max_bytes:
+            chunks.append(encoded)
+            break
+        cut = encoded.rfind(b"\n", 0, max_bytes)
+        if cut == -1 or cut < max_bytes // 2:
+            cut = max_bytes
+        else:
+            cut += 1  # 包含換行符
+        chunks.append(encoded[:cut])
+        encoded = encoded[cut:]
+
+    total = len(chunks)
+    for i, chunk in enumerate(chunks, 1):
+        title = "Global News Briefing" if total == 1 else f"Global News Briefing ({i}/{total})"
+        resp = requests.post(
+            f"https://ntfy.sh/{NTFY_TOPIC}",
+            data=chunk,  # 關鍵：用 data= 傳純文字 bytes，不要用 json=
+            headers={
+                "Title": title,
+                "Priority": "3",
+                "Tags": "newspaper",
+                "Content-Type": "text/plain; charset=utf-8",
+            },
+            timeout=15,
+        )
+        print(f"ntfy 响应状态 ({i}/{total}): {resp.status_code}")
+        resp.raise_for_status()
     print("推送成功")
 
 
